@@ -26,7 +26,8 @@ This feature requires `ENABLE_PLAYER_LOGGING=true` and `REST_API_ENABLED=true` t
 | AUTO_PAUSE_TIMEOUT_EST      | default 180 (seconds) describes the time between the last client disconnect and the pausing of the process (read as timeout established)                                | 180            | Integer        |
 | AUTO_PAUSE_LOG              | Enable auto-pause logging                                                                                                                                               | true           | true/false     |
 | AUTO_PAUSE_DEBUG            | Enable auto-pause debug logging                                                                                                                                         | false          | true/false     |
-| AUTO_PAUSE_KNOCKD_IF        | Network interfaces to listen for connection knocks. Use `auto` (default) for automatic detection of active interfaces, or specify interfaces explicitly.                | auto           | auto/"eth0 lo" |
+| AUTO_PAUSE_KNOCKD_IF        | Knockd interfaces.                                                                                                                                                      | any            | any/"eth0 lo"  |
+| AUTO_PAUSE_METHODS          | Packet monitor backends in priority order. Invalid or empty values use the default (knockd,nflog).                                                                      | knockd,nflog   | knockd nflog   |
 
 If you want timestamps in the container logs for auto-pause events,
 either run `docker logs -t palworld-server` or set
@@ -37,21 +38,24 @@ so `LOG_FILTER_ENABLED` and `LOG_FORMAT_TYPE` apply to them too.
 
 ### Network Interface Configuration
 
-#### Automatic Detection (Default)
+#### Any interfaces (default)
 
-When `AUTO_PAUSE_KNOCKD_IF=auto` (default), the system automatically detects active network interfaces.
+When `AUTO_PAUSE_KNOCKD_IF=any` (default), knockd listens on all network interfaces.
 
-This is ideal for most Docker deployments where interface names are stable.
+#### Automatic Detection (deprecated)
+
+When `AUTO_PAUSE_KNOCKD_IF=auto` (deprecated), knockd detects default-route and loopback interfaces.
+
+Until `any` was supported, this was the default.
+
+It is less flexible than `any`.
 
 #### Explicit Interface Specification
 
-For dynamic environments (e.g., `docker run --network host` and WSL2 with `networkingMode=Mirrored`),
-you can explicitly specify interfaces:
+Specify a space-separated list, for example `AUTO_PAUSE_KNOCKD_IF="eth0 lo"`.
 
-```bash
-# Example: With WSL2 Mirrored networking
-docker run --network host -e AUTO_PAUSE_KNOCKD_IF="eth0 lo loopback0"
-```
+When `networkingMode=Mirrored` is configured in WSL2, a `loopback0` interface is created.
+Since `knockd` cannot detect this interface even if it is explicitly specified, please use `any` instead.
 
 #### Why This Matters
 
@@ -62,15 +66,28 @@ Interface names may vary depending on:
 - Virtual machine configuration (e.g., WSL2 settings)
 - Network changes at runtime
 
-Explicit configuration ensures the selected packet monitor filters the correct interfaces even when the network topology changes.
+The default `any` also covers interfaces added later. Explicit lists only monitor the named interfaces.
 
 :::note
 When using **Podman**, you must add the `--cap-add=NET_RAW` option to the `run` or `create` command.
-AUTO_PAUSE prefers an NFLOG packet monitor when available.
-If NFLOG setup fails at startup, the system will automatically fall back to knockd.
-Add the following capability only when you want to use NFLOG monitoring:
-`--cap-add=NET_ADMIN`
-Alternatively, add the following `cap_add:` to your `compose.yaml`:
+
+#### Backend monitor methods
+
+AUTO_PAUSE tries the configured backends in order at startup and uses the first one
+that starts successfully. The default `knockd,nflog` tries knockd first, then NFLOG.
+Use `knockd` or `nflog` to restrict the selection to one backend, or
+`nflog,knockd` to reverse the priority. An unset, empty, or invalid value uses the
+default. Startup fails if none of the configured backends can start.
+
+- **knockd**
+  - Uses knockd to detect connections.
+  - Requires `NET_RAW` (Podman: `--cap-add=NET_RAW`).
+
+- **nflog**
+  - Uses iptables and tcpdump to detect connections on all interfaces, regardless of `AUTO_PAUSE_KNOCKD_IF`.
+  - Requires `NET_RAW` and `NET_ADMIN` (Podman: `--cap-add=NET_RAW --cap-add=NET_ADMIN`).
+
+Alternatively, add the following `cap_add:` configuration to your `compose.yaml` file.
 
 ```yaml
 services:
@@ -141,18 +158,16 @@ Without a filter, the command returns `0`.
 **Error message:**
 
 ```text
-[WARN] AUTO_PAUSE_KNOCKD_IF=auto did not resolve any usable interfaces.
+[WARN] AUTO_PAUSE_KNOCKD_IF=eth0 did not resolve any usable interfaces.
 ```
 
 **Causes:**
 
-- Running in an unusual network environment where standard interface detection fails
-- `/proc/net/route` not available or malformed (rare in Linux containers)
-- Network interfaces not accessible in the container
+- The configured interface name is incorrect or is not available in the container
 
 **Solutions:**
 
-1. **Verify interfaces are available:**
+1. **Verify the configured interface is available:**
 
    ```bash
    docker exec -it palworld-server sh -c "ip link show"
@@ -166,20 +181,11 @@ Without a filter, the command returns `0`.
    docker run -e AUTO_PAUSE_KNOCKD_IF="eth0" ...
    ```
 
-3. **Enable debug logging to see detection details:**
+3. **Enable debug logging to see the resolved interfaces:**
 
    ```bash
-   docker run -e AUTO_PAUSE_DEBUG=true -e AUTO_PAUSE_KNOCKD_IF="auto" ...
+   docker run -e AUTO_PAUSE_DEBUG=true -e AUTO_PAUSE_KNOCKD_IF="eth0" ...
    ```
-
-#### "any" keyword is ignored in knockd backend
-
-If `AUTO_PAUSE_KNOCKD_IF` contains `any`, knockd cannot use it as an interface name.
-The value is ignored and a warning is logged:
-
-```text
-[WARN] AUTO_PAUSE_KNOCKD_IF contains 'any', but knockd backend does not support it. Ignoring 'any'. Use 'auto' for automatic detection.
-```
 
 #### Server not waking up from pause
 
@@ -187,7 +193,7 @@ The value is ignored and a warning is logged:
 
 - Selected packet monitor is filtering wrong interfaces
 - Client connection port doesn't match configured port
-- NFLOG rule setup failed, causing fallback to knockd
+- The selected monitor could not be restarted when the server paused
 
 **Diagnostics:**
 
@@ -204,7 +210,7 @@ docker exec -it palworld-server env | grep AUTO_PAUSE
 
 **Solution:**
 
-Ensure `AUTO_PAUSE_KNOCKD_IF` includes the correct network interfaces and enable
+For knockd, ensure `AUTO_PAUSE_KNOCKD_IF` includes the correct network interfaces and enable
 `AUTO_PAUSE_DEBUG=true` for detailed logging. If you want NFLOG mode, also ensure
 `NET_ADMIN` is granted.
 
