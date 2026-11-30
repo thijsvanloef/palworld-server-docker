@@ -17,13 +17,13 @@ Nflog_chainName=""
 Nflog_group=""
 
 # AUTO_PAUSE_KNOCKD_IF configuration:
-#   - "auto" (default): Automatically detect active network interfaces
+#   - "any" (default): Listen on all interfaces
+#   - "auto" (deprecated): Treated as "any"
 #   - Explicit list: Space-separated interface names (e.g., "eth0 lo wlan0")
-#   - "any": Ignored for knockd backend (warning logged)
 # This is necessary when the container shares the host's network namespace
 # (docker run --network=host or compose.yaml network_mode: host) where interface
 # names may change dynamically depending on host OS and network configuration.
-Knockd_interfaces="${AUTO_PAUSE_KNOCKD_IF:-auto}"
+Knockd_interfaces="${AUTO_PAUSE_KNOCKD_IF:-any}"
 Nflog_interfaces=(any)  # NFLOG backend always uses "any" to match all incoming packets via iptables rules.
 
 declare -a Knockd_resolvedInterfaces=()
@@ -35,16 +35,10 @@ Knockd_appendInterface() {
     local iface="${1}" existing
 
     [ -z "${iface}" ] && return
-
-    # "any" is not a valid interface for knockd.
-    # Keep backward compatibility by warning and ignoring it.
-    if [ "${iface}" = "any" ]; then
-        APLog_warn "AUTO_PAUSE_KNOCKD_IF contains 'any', but knockd backend does not support it. Ignoring 'any'. Use 'auto' for automatic detection."
-        return
-    fi
     
     # Verify interface exists in sysfs
     if [ ! -d "/sys/class/net/${iface}" ]; then
+        APLog_warn "Interface '${iface}' does not exist."
         return
     fi
 
@@ -56,46 +50,21 @@ Knockd_appendInterface() {
     Knockd_resolvedInterfaces+=("${iface}")
 }
 
-# Automatically detect active network interfaces to listen on.
-# Detects default gateway interface and loopback interfaces.
-Knockd_resolveAutoInterfaces() {
-    local iface destination flags type netPath
-
-    if [ -r "/proc/net/route" ]; then
-        while read -r iface destination _gateway flags _rest; do
-            # Look for the default route (destination 00000000 in hex)
-            if [ "${destination}" = "00000000" ] && [ -n "${flags}" ]; then
-                Knockd_appendInterface "${iface}"
-            fi
-        done < "/proc/net/route"
-    fi
-
-    # Find loopback interfaces (type 772 = ARPHRD_LOOPBACK)
-    for netPath in /sys/class/net/*; do
-        if [ ! -r "${netPath}/type" ]; then
-            continue
-        fi
-        type=$(cat "${netPath}/type")
-        if [ "${type}" = "772" ]; then
-            Knockd_appendInterface "$(basename "${netPath}")"
-        fi
-    done
-}
-
 Knockd_resolveInterfaces() {
     local iface
 
     Knockd_resolvedInterfaces=()
-    if [ "${Knockd_interfaces}" = "auto" ]; then
-        # Automatic detection mode: find default gateway and loopback interfaces
-        Knockd_resolveAutoInterfaces
-        return
+    if [[ "${Knockd_interfaces}" =~ \bany\b ]]; then
+        Knockd_resolvedInterfaces=("any")
+    elif [[ "${Knockd_interfaces}" =~ \bauto\b ]]; then
+        APLog_warn "AUTO_PAUSE_KNOCKD_IF=auto is deprecated, treated as 'any'."
+        Knockd_resolvedInterfaces=("any")
+    elif [ -n "${Knockd_interfaces}" ]; then
+        # Explicit interface specification mode: parse space-separated list
+        for iface in ${Knockd_interfaces}; do
+            Knockd_appendInterface "${iface}"
+        done
     fi
-
-    # Explicit interface specification mode: parse space-separated list
-    for iface in ${Knockd_interfaces}; do
-        Knockd_appendInterface "${iface}"
-    done
 }
 
 # ============================================================================
@@ -143,18 +112,17 @@ EOF
 Nflog_setupRules() {
     local iface
 
-    iptables -N "${Nflog_chainName}" 2>/dev/null || true
-    iptables -F "${Nflog_chainName}"
+    iptables -F "${Nflog_chainName}" || return 1
 
-    iptables -A "${Nflog_chainName}" -p udp --dport "${PORT:-8211}" -j NFLOG --nflog-group "${Nflog_group}" --nflog-prefix "LOGIN"
-    iptables -A "${Nflog_chainName}" -p tcp --dport "${RCON_PORT:-25575}" -j NFLOG --nflog-group "${Nflog_group}" --nflog-prefix "RCON"
-    iptables -A "${Nflog_chainName}" -p tcp --dport "${REST_API_PORT:-8212}" -j NFLOG --nflog-group "${Nflog_group}" --nflog-prefix "REST_API"
+    iptables -A "${Nflog_chainName}" -p udp --dport "${PORT:-8211}" -j NFLOG --nflog-group "${Nflog_group}" --nflog-prefix "LOGIN" || return 1
+    iptables -A "${Nflog_chainName}" -p tcp --dport "${RCON_PORT:-25575}" -j NFLOG --nflog-group "${Nflog_group}" --nflog-prefix "RCON" || return 1
+    iptables -A "${Nflog_chainName}" -p tcp --dport "${REST_API_PORT:-8212}" -j NFLOG --nflog-group "${Nflog_group}" --nflog-prefix "REST_API" || return 1
 
     for iface in "${Nflog_interfaces[@]}"; do
         if [ "${iface}" = "any" ]; then
-            iptables -C INPUT -j "${Nflog_chainName}" 2>/dev/null || iptables -I INPUT 1 -j "${Nflog_chainName}"
+            iptables -C INPUT -j "${Nflog_chainName}" 2>/dev/null || iptables -I INPUT 1 -j "${Nflog_chainName}" || return 1
         else
-            iptables -C INPUT -i "${iface}" -j "${Nflog_chainName}" 2>/dev/null || iptables -I INPUT 1 -i "${iface}" -j "${Nflog_chainName}"
+            iptables -C INPUT -i "${iface}" -j "${Nflog_chainName}" 2>/dev/null || iptables -I INPUT 1 -i "${iface}" -j "${Nflog_chainName}" || return 1
         fi
     done
 }
@@ -223,6 +191,10 @@ Nflog_startBackend() {
         APLog_warn "NFLOG backend requires iptables."
         return 1
     fi
+    if ! command -v tcpdump > /dev/null 2>&1; then
+        APLog_warn "NFLOG backend requires tcpdump."
+        return 1
+    fi
 
     if ! [[ "${Nflog_groupStart}" =~ ^[0-9]+$ ]] || ! [[ "${Nflog_groupEnd}" =~ ^[0-9]+$ ]] || [ "${Nflog_groupStart}" -gt "${Nflog_groupEnd}" ]; then
         APLog_warn "Invalid NFLOG range: start=${Nflog_groupStart}, max=${Nflog_groupEnd}"
@@ -230,9 +202,6 @@ Nflog_startBackend() {
     fi
 
     rm -f "${Nflog_stateFile}"
-
-    # Clean up stale listeners before creating new rules/listener.
-    Nflog_killTcpdump
 
     for candidate in $(seq "${Nflog_groupStart}" "${Nflog_groupEnd}"); do
         Nflog_group="${candidate}"
@@ -255,8 +224,14 @@ Nflog_startBackend() {
         # If tcpdump cannot bind NFLOG group, it exits immediately.
         sleep 0.2
         if kill -0 "${monitorPid}" 2>/dev/null; then
-            echo "${monitorPid}" > "${Nflog_pidFile}"
-            Nflog_saveState
+            if ! echo "${monitorPid}" > "${Nflog_pidFile}" || ! Nflog_saveState; then
+                APLog_warn "Failed to save NFLOG monitor state."
+                pkill -TERM -P "${monitorPid}" 2>/dev/null || true
+                kill -TERM "${monitorPid}" 2>/dev/null || true
+                Nflog_teardownRules
+                rm -f "${Nflog_pidFile}" "${Nflog_stateFile}" "${Nflog_logFile}"
+                return 1
+            fi
             APLog_debug "Start NFLOG monitor (PID:${monitorPid}, chain:${Nflog_chainName}, group:${Nflog_group})"
             return 0
         fi
@@ -302,6 +277,7 @@ Nflog_stopBackend() {
     rm -f "${Nflog_stateFile}"
 
     APLog_debug "Stop NFLOG monitor (PID:${pid:-unknown}, chain:${Nflog_chainName}, group:${Nflog_group})"
+    return 0
 }
 
 # ============================================================================
@@ -309,6 +285,8 @@ Nflog_stopBackend() {
 # ============================================================================
 
 Knockd_startBackend() {
+    local iface config pidFile attempt
+    local -a knockdArgs
     # Verify knockd is available and has NET_RAW capability
     if ! command -v knockd > /dev/null 2>&1; then
         APLog_warn "knockd backend requires knockd binary (not found)."
@@ -334,7 +312,7 @@ Knockd_startBackend() {
     # This allows listening on multiple interfaces simultaneously
     for iface in "${Knockd_resolvedInterfaces[@]}"; do
         config="${Knockd_baseConfig}-${iface}.cfg"
-        cat - << EOF > "${config}"
+        if ! cat - << EOF > "${config}"
 [options]
  logfile = /dev/null
 [resume-by-player]
@@ -352,7 +330,28 @@ Knockd_startBackend() {
  command = autopause resume "REST_API from %IP% on ${iface}"
  tcpflags = syn
 EOF
-        knockd "${knockdArgs[@]}" -i "${iface}" -p "${basedir}/.knockd-${iface}.pid" -c "${config}"
+        then
+            APLog_warn "Failed to write knockd configuration for ${iface}."
+            Knockd_stopBackend
+            return 1
+        fi
+        pidFile="${basedir}/.knockd-${iface}.pid"
+        rm -f "${pidFile}"
+        if ! knockd "${knockdArgs[@]}" -i "${iface}" -p "${pidFile}" -c "${config}"; then
+            APLog_warn "Failed to start knockd on ${iface}."
+            Knockd_stopBackend
+            return 1
+        fi
+        attempt=0
+        while [ ! -s "${pidFile}" ] && [ "${attempt}" -lt 20 ]; do
+            sleep 0.05
+            ((attempt+=1))
+        done
+        if [ ! -s "${pidFile}" ] || ! kill -0 "$(cat "${pidFile}")" 2>/dev/null; then
+            APLog_warn "knockd did not start successfully on ${iface}."
+            Knockd_stopBackend
+            return 1
+        fi
     done
 
     local pids
@@ -362,14 +361,23 @@ EOF
 }
 
 Knockd_stopBackend() {
-    local pids
+    local pids pidFile pid attempt
     pids=$(pidof knockd)
     APLog_debug "Stop knockd (PIDs:${pids})"
 
     # Kill all knockd processes and clean up their PID files
     for pidFile in "${basedir}"/.knockd-*.pid; do
         if [ -f "${pidFile}" ]; then
-            kill -KILL "$(cat "${pidFile}")"
+            pid="$(cat "${pidFile}")"
+            kill -TERM "${pid}" 2>/dev/null || true
+            attempt=0
+            while [ -e "${pidFile}" ] && kill -0 "${pid}" 2>/dev/null && [ "${attempt}" -lt 20 ]; do
+                sleep 0.05
+                ((attempt+=1))
+            done
+            if [ -e "${pidFile}" ] && kill -0 "${pid}" 2>/dev/null; then
+                kill -KILL "${pid}" 2>/dev/null || true
+            fi
             rm -f "${pidFile}"
         fi
     done
@@ -381,42 +389,51 @@ Knockd_stopBackend() {
 
 APMonitor_detectAvailableBackend() {
     local monitorBackend
-    # Decide monitor backend at startup and persist it for services.sh.
-    # Priority:
-    #   1. NFLOG (requires iptables + tcpdump + NET_RAW,NET_ADMIN capability)
-    #   2. knockd (requires knockd binary + NET_RAW capability)
-    #   3. Error (no suitable backend available)
-    if command -v iptables > /dev/null 2>&1 && iptables -L > /dev/null 2>&1 && \
-       command -v tcpdump > /dev/null 2>&1 && tcpdump --version > /dev/null 2>&1; then
-        monitorBackend="nflog"
-        APLog "AUTO_PAUSE packet monitor: NFLOG (iptables+tcpdump) available."
-    else
-        APLog "AUTO_PAUSE packet monitor: NFLOG (iptables+tcpdump) unavailable."
-        APLog_warn "NET_ADMIN & NET_RAW capability required for NFLOG. e.g) podman run --cap-add=NET_ADMIN --cap-add=NET_RAW ..."
-        if command -v knockd > /dev/null 2>&1 && knockd --version > /dev/null 2>&1; then
-            monitorBackend="knockd"
-            APLog "AUTO_PAUSE packet monitor: knockd available."
+    local methods="${AUTO_PAUSE_METHODS:-knockd,nflog}"
+
+    case "${methods}" in
+        knockd,nflog|knockd|nflog|nflog,knockd) ;;
+        *)
+            APLog_warn "Invalid AUTO_PAUSE_METHODS='${methods}'; using knockd,nflog."
+            methods="knockd,nflog"
+            ;;
+    esac
+
+    rm -f "${AP_monitor_backend_file}" || return 1
+    local -a backends
+    IFS=, read -r -a backends <<< "${methods}"
+    for monitorBackend in "${backends[@]}"; do
+        APLog "Checking AUTO_PAUSE packet monitor: ${monitorBackend}."
+        if [ "${monitorBackend}" = "knockd" ]; then
+            if ! Knockd_startBackend; then
+                continue
+            fi
+            Knockd_stopBackend
         else
-            APLog "AUTO_PAUSE packet monitor: knockd unavailable."
-            APLog_error "AUTO_PAUSE requires NET_RAW capability. e.g) podman run --cap-add=NET_RAW ..."
+            if ! Nflog_startBackend; then
+                continue
+            fi
+            Nflog_stopBackend
+        fi
+        if ! printf '%s\n' "${monitorBackend}" > "${AP_monitor_backend_file}"; then
+            APLog_error "Failed to save AUTO_PAUSE monitor selection."
             return 1
         fi
-    fi
-
-    printf '%s\n' "${monitorBackend}" > "${AP_monitor_backend_file}"
-    chmod 0644 "${AP_monitor_backend_file}" || true
-    if [ "$(id -u)" -eq 0 ]; then
-        chown steam:steam "${AP_monitor_backend_file}" || true
-    fi
-    return 0
+        APLog "AUTO_PAUSE packet monitor selected: ${monitorBackend}."
+        return 0
+    done
+    APLog_error "No configured AUTO_PAUSE packet monitor could be started."
+    return 1
 }
 
 APMonitor_determineBackend() {
-    if [ -r "${AP_monitor_backend_file}" ]; then
-        cat "${AP_monitor_backend_file}"
-    else
-        echo "knockd"
-    fi
+    local backend
+    [ -r "${AP_monitor_backend_file}" ] || return 1
+    backend=$(cat "${AP_monitor_backend_file}") || return 1
+    case "${backend}" in
+        knockd|nflog) printf '%s\n' "${backend}" ;;
+        *) return 1 ;;
+    esac
 }
 
 # ============================================================================
@@ -427,7 +444,10 @@ COMMAND="${1:-}"
 
 case "${COMMAND}" in
 "start")
-    backend=$(APMonitor_determineBackend)
+    if ! backend=$(APMonitor_determineBackend); then
+        APLog_error "AUTO_PAUSE monitor selection is missing or invalid."
+        exit 1
+    fi
     if [ "${backend}" = "nflog" ]; then
         Nflog_startBackend
     else
@@ -435,7 +455,10 @@ case "${COMMAND}" in
     fi
     ;;
 "stop")
-    backend=$(APMonitor_determineBackend)
+    if ! backend=$(APMonitor_determineBackend); then
+        APLog_error "AUTO_PAUSE monitor selection is missing or invalid."
+        exit 1
+    fi
     if [ "${backend}" = "nflog" ]; then
         Nflog_stopBackend
     else

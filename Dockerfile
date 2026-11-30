@@ -45,7 +45,8 @@ ARG SUPERCRONIC_SHA1SUM_ARM64="639ab81a72771990790df7ee87d9acfe88e5fa83"
 ARG SUPERCRONIC_SHA1SUM_AMD64="5bcefed628e32adc08e32634db2d10e9230dbca0"
 ARG SUPERCRONIC_VERSION="0.2.46"
 ARG DEPOT_DOWNLOADER_VERSION="3.4.0"
-ARG KNOCK_VERSION="0.8.1"
+ARG KNOCKD_REPO_ORG="Opvolger/knock"
+ARG KNOCKD_VERSION="0.8.3"
 ARG WINE_BRANCH="stable"
 
 # install wine source list for Windows only
@@ -131,7 +132,7 @@ RUN if [ "${TARGET_SERVER_PLATFORM}" = "Windows" ]; then \
 
 # install patched knockd (as same as https://github.com/itzg/docker-minecraft-server/blob/master/build/ubuntu/install-packages.sh)
 # hadolint ignore=DL4001
-RUN wget --progress=dot:giga https://github.com/Metalcape/knock/releases/download/0.8.1/knock-${KNOCK_VERSION}-${TARGETARCH}.tar.gz -O /tmp/knock.tar.gz && \
+RUN wget --progress=dot:giga https://github.com/${KNOCKD_REPO_ORG}/releases/download/${KNOCKD_VERSION}/knock-${KNOCKD_VERSION}-${TARGETARCH}.tar.gz -O /tmp/knock.tar.gz && \
     tar -xf /tmp/knock.tar.gz -C /usr/local/ && rm /tmp/knock.tar.gz && \
     ln -s /usr/local/sbin/knockd /usr/sbin/knockd && \
     setcap cap_net_raw=ep /usr/local/sbin/knockd && \
@@ -175,7 +176,8 @@ ENV HOME=/home/steam \
     AUTO_PAUSE_TIMEOUT_EST=180 \
     AUTO_PAUSE_LOG=true \
     AUTO_PAUSE_DEBUG=false \
-    AUTO_PAUSE_KNOCKD_IF=auto \
+    AUTO_PAUSE_KNOCKD_IF=any \
+    AUTO_PAUSE_METHODS=knockd,nflog \
     DISCORD_SUPPRESS_NOTIFICATIONS= \
     DISCORD_WEBHOOK_URL= \
     DISCORD_CONNECT_TIMEOUT=30 \
