@@ -92,7 +92,7 @@ if [ -f "$BACKUP_FILE" ]; then
                 if [ "$(id -u)" -eq 0 ]; then
                     chown steam:steam "$TMP_SAVE_PATH"
                 fi
-                \cp -rf "$RESTORE_PATH/Saved" "$TMP_SAVE_PATH/Saved"
+                \cp -Rf "$RESTORE_PATH/Saved" "$TMP_SAVE_PATH/Saved"
 
                 while [ ! -d "$TMP_SAVE_PATH/Saved" ]; do
                     sleep 1
@@ -126,7 +126,7 @@ if [ -f "$BACKUP_FILE" ]; then
             rm -rf "$RESTORE_PATH/Saved/"
 
             # Move the backup file to the restore directory
-            \cp -rf -f "$TMP_PATH/Saved/" "$RESTORE_PATH"
+            \cp -Rf "$TMP_PATH/Saved/" "$RESTORE_PATH"
             LogInfo "Clean up the temporary directory."
             rm -rf "$TMP_PATH" "$TMP_SAVE_PATH"
             LogSuccess "Restore Complete"
