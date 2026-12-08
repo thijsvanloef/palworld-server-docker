@@ -84,11 +84,11 @@ Keep the server's `/palworld` volume intact until the migration completes succes
 
 ## Install latest UE4SS Palworld (default)
 
-To auto-download and deploy the UE4SS Palworld package:
+To auto-download and deploy the UE4SS Palworld latest package:
 
 ```yaml
 environment:
-  MOD_URL_UE4SS: "https://github.com/Okaetsu/RE-UE4SS/releases/download/2281fa31/UE4SS-Palworld-g2281fa31.zip"
+  MOD_URL_UE4SS: ""
 ```
 
 ## Secure Workshop authentication (no password env)
