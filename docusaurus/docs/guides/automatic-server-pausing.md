@@ -44,11 +44,9 @@ When `AUTO_PAUSE_KNOCKD_IF=any` (default), knockd listens on all network interfa
 
 #### Automatic Detection (deprecated)
 
-When `AUTO_PAUSE_KNOCKD_IF=auto` (deprecated), knockd detects default-route and loopback interfaces.
+When `AUTO_PAUSE_KNOCKD_IF=auto` (deprecated), it is treated as `any` and a warning is logged.
 
-Until `any` was supported, this was the default.
-
-It is less flexible than `any`.
+`auto` was the default before `any` was supported.
 
 #### Explicit Interface Specification
 
