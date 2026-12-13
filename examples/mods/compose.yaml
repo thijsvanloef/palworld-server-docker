@@ -37,7 +37,7 @@ services:
       # ------------------------------------------------------------
       # Optional: Override UE4SS URL and PalSchema mod ID
       # ------------------------------------------------------------
-      # MOD_URL_UE4SS: "https://github.com/Okaetsu/RE-UE4SS/releases/download/2281fa31/UE4SS-Palworld-g2281fa31.zip"
+      # MOD_URL_UE4SS: "https://github.com/Okaetsu/RE-UE4SS/releases/download/palworld-4.0.0/UE4SS-Palworld.zip"
       # MOD_ID_PALSCHEMA: "3625280368"
 
       # ------------------------------------------------------------

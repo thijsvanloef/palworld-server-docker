@@ -1,4 +1,4 @@
-FROM golang:1.27.3-alpine AS rcon-cli_builder
+FROM golang:1.27.4-alpine AS rcon-cli_builder
 
 ARG RCON_VERSION="0.10.3"
 ARG RCON_TGZ_SHA1SUM=33ee8077e66bea6ee097db4d9c923b5ed390d583
@@ -233,7 +233,7 @@ ENV HOME=/home/steam \
     MOD_UPDATE_ON_BOOT=true \
     MOD_ENABLED=true \
     MOD_IDS= \
-    MOD_URL_UE4SS="https://github.com/Okaetsu/RE-UE4SS/releases/download/2281fa31/UE4SS-Palworld-g2281fa31.zip" \
+    MOD_URL_UE4SS= \
     MOD_ID_PALSCHEMA="3625280368" \
     MOD_USE_PALDEFENDER=false \
     MOD_URL_PALDEFENDER="https://github.com/Ultimeit/PalDefender/releases/latest/download/PalDefender.zip" \
