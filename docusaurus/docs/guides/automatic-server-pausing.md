@@ -64,7 +64,8 @@ Interface names may vary depending on:
 - Virtual machine configuration (e.g., WSL2 settings)
 - Network changes at runtime
 
-The default `any` also covers interfaces added later. Explicit lists only monitor the named interfaces.
+The default `any` captures across interfaces, but knockd builds its destination-address filter when the monitor starts.
+Newly assigned local addresses require restarting the monitor. Explicit lists only monitor the named interfaces.
 
 :::note
 When using **Podman**, you must add the `--cap-add=NET_RAW` option to the `run` or `create` command.
