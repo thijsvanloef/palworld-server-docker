@@ -8,7 +8,7 @@ source "/home/steam/server/mods/mod_state.sh"
 # Mods env vars
 #-------------------------------------------------
 MOD_ENABLED="${MOD_ENABLED:-true}"
-MOD_URL_UE4SS="${MOD_URL_UE4SS:-https://github.com/Okaetsu/RE-UE4SS/releases/download/2281fa31/UE4SS-Palworld-g2281fa31.zip}"
+MOD_URL_UE4SS="${MOD_URL_UE4SS:-}"
 MOD_ID_PALSCHEMA="${MOD_ID_PALSCHEMA:-3625280368}"
 MOD_USE_PALDEFENDER="${MOD_USE_PALDEFENDER:-false}"
 MOD_URL_PALDEFENDER="${MOD_URL_PALDEFENDER:-https://github.com/Ultimeit/PalDefender/releases/latest/download/PalDefender.zip}"
@@ -265,6 +265,8 @@ UE4SS_sync() {
     local tmp_file="${zip_file}.tmp"
     local target_dir="$1"
     local should_extract=false
+    local mod_url_ue4ss="${MOD_URL_UE4SS:-}"
+    local url_resolution_failed=false
 
     if ! isTrue "${download_ue4ss}"; then
         if [ -d "${target_dir}" ]; then
@@ -273,11 +275,32 @@ UE4SS_sync() {
         return 0
     fi
 
+    if [ -z "${mod_url_ue4ss}" ]; then
+        local release_json
+        if ! release_json="$(curl -sSfL https://api.github.com/repos/Okaetsu/RE-UE4SS/releases/latest)"; then
+            LogWarn "Failed to resolve the latest UE4SS Palworld release from GitHub."
+            url_resolution_failed=true
+        elif ! mod_url_ue4ss="$(jq -er '[.assets[]? | select(.name == "UE4SS-Palworld.zip") | .browser_download_url | select(type == "string" and length > 0)] | first' <<< "${release_json}")"; then
+            LogWarn "The latest UE4SS Palworld release does not provide a valid UE4SS-Palworld.zip download URL."
+            url_resolution_failed=true
+        fi
+    fi
+
     mkdir -p "$(dirname "${zip_file}")"
     mkdir -p "$(dirname "${target_dir}")"
 
-    if [ -f "${zip_file}" ]; then
-        if curl -sSfL -z "${zip_file}" -o "${tmp_file}" "${MOD_URL_UE4SS}"; then
+    if [ "${url_resolution_failed}" = true ]; then
+        if [ -f "${zip_file}" ]; then
+            LogWarn "Using cached UE4SS Palworld package because the latest release URL could not be resolved."
+            if [ ! -d "${target_dir}" ]; then
+                should_extract=true
+            fi
+        else
+            LogError "Could not resolve the latest UE4SS Palworld package URL, and no local cache is available."
+            return 1
+        fi
+    elif [ -f "${zip_file}" ]; then
+        if curl -sSfL -z "${zip_file}" -o "${tmp_file}" "${mod_url_ue4ss}"; then
             if [ -s "${tmp_file}" ]; then
                 mv -f "${tmp_file}" "${zip_file}"
                 should_extract=true
@@ -289,15 +312,15 @@ UE4SS_sync() {
                 fi
             fi
         else
-            LogWarn "Failed to check UE4SS Palworld updates from ${MOD_URL_UE4SS}. Using local cache if available."
+            LogWarn "Failed to check UE4SS Palworld updates from ${mod_url_ue4ss}. Using local cache if available."
             rm -f "${tmp_file}"
             if [ ! -d "${target_dir}" ]; then
                 should_extract=true
             fi
         fi
     else
-        if ! curl -sSfL -o "${zip_file}" "${MOD_URL_UE4SS}"; then
-            LogError "Failed to download UE4SS Palworld package from ${MOD_URL_UE4SS}."
+        if ! curl -sSfL -o "${zip_file}" "${mod_url_ue4ss}"; then
+            LogError "Failed to download UE4SS Palworld package from ${mod_url_ue4ss}."
             return 1
         fi
         LogInfo "Downloaded latest UE4SS Palworld package."
