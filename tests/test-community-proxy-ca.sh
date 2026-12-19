@@ -19,7 +19,7 @@ fi
 grep -F -- '--ssl-insecure' "${proxy_init}" >/dev/null &&
     fail "community proxy startup still disables upstream certificate verification"
 
-grep -F "confdir=${CA_DIR}" "${proxy_init}" >/dev/null ||
+grep -F "confdir=\${CA_DIR}" "${proxy_init}" >/dev/null ||
     fail "community proxy does not use the persistent per-installation CA directory"
 
 grep -F 'mitmproxy-ca.pem' "${proxy_init}" >/dev/null ||
