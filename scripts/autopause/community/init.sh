@@ -6,13 +6,51 @@
 if isTrue "${COMMUNITY}" && isTrue "${AUTO_PAUSE_ENABLED}" && PlayerLogging_isEnabled; then
     LogAction "AUTO PAUSE with Community"
 
+    CA_DIR="${DATA_DIR:-/palworld}/.mitmproxy"
+    if [ ! -s "${CA_DIR}/mitmproxy-ca.pem" ]; then
+        install -d -m 700 -o steam -g steam "${CA_DIR}"
+        if [ "$(id -u)" -eq 0 ]; then
+            setpriv --reuid=steam --regid=steam --init-groups -- sh -c '
+                umask 077
+                openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 \
+                    -subj "/CN=palworld-local-ca" \
+                    -addext "basicConstraints=critical,CA:TRUE" \
+                    -addext "keyUsage=critical,keyCertSign" \
+                    -keyout "$1/ca.key" -out "$1/ca.crt"
+                cat "$1/ca.key" "$1/ca.crt" > "$1/mitmproxy-ca.pem"
+                rm -f "$1/ca.key"
+            ' sh "${CA_DIR}"
+        else
+            (
+                umask 077
+                openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 \
+                    -subj "/CN=palworld-local-ca" \
+                    -addext "basicConstraints=critical,CA:TRUE" \
+                    -addext "keyUsage=critical,keyCertSign" \
+                    -keyout "${CA_DIR}/ca.key" -out "${CA_DIR}/ca.crt"
+                cat "${CA_DIR}/ca.key" "${CA_DIR}/ca.crt" > "${CA_DIR}/mitmproxy-ca.pem"
+                rm -f "${CA_DIR}/ca.key"
+            )
+        fi
+        chown steam:steam "${CA_DIR}"/*
+        chmod 600 "${CA_DIR}"/*
+    fi
+
+    if [ -s "${CA_DIR}/mitmproxy-ca.pem" ] && [ ! -s "${CA_DIR}/ca.crt" ]; then
+        openssl x509 -in "${CA_DIR}/mitmproxy-ca.pem" -out "${CA_DIR}/ca.crt"
+        chown steam:steam "${CA_DIR}/ca.crt"
+        chmod 600 "${CA_DIR}/ca.crt"
+    fi
+    install -m 644 -o root -g root "${CA_DIR}/ca.crt" /usr/local/share/ca-certificates/palworld-local.crt
+    update-ca-certificates
+
     LogInfo "Launch proxy."
     MITMPROXY_LOG_DIR="/home/steam/server/autopause/community/logs"
     MITMPROXY_ADDONS_DIR="/home/steam/server/autopause/community/addons"
     IGNORE_HOSTS=".steamcmd.net,.discord.com,.github.com,.githubusercontent.com,.sentry.io,.steamstatic.com,.steampowered.com,.steamserver.net"
     MITMPROXY_OPTIONS=(
         "--set" "block_global=false"
-        "--ssl-insecure"
+        "--set" "confdir=${CA_DIR}"
         "-s" "${MITMPROXY_ADDONS_DIR}/PalCommCapture.py"
     )
     mkdir -p "${MITMPROXY_LOG_DIR}"
@@ -31,7 +69,6 @@ if isTrue "${COMMUNITY}" && isTrue "${AUTO_PAUSE_ENABLED}" && PlayerLogging_isEn
     if [ "$(id -u)" -eq 0 ]; then
         chown -R "${PUID}:${PGID}" "${MITMPROXY_LOG_DIR}"
         chown -R "${PUID}:${PGID}" "${MITMPROXY_ADDONS_DIR}/__pycache__"
-        chown -R "${PUID}:${PGID}" "/home/steam/.mitmproxy"
     fi
 
     LogInfo "Using proxy now."

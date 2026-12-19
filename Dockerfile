@@ -267,16 +267,6 @@ RUN chmod +x /home/steam/server/autopause/*.sh && \
     ln -sf /home/steam/server/autopause/autopause.sh /usr/local/bin/autopause && \
     ln -sf /home/steam/server/autopause/knockd-ctl.sh /usr/local/sbin/knockd-ctl
 
-# AUTO_PAUSE with Community
-RUN mkdir -p /home/steam/.mitmproxy && \
-    openssl genrsa -out ca.key 2048 && \
-    openssl req -x509 -new -nodes -key ca.key -sha256 -days 3650 -out ca.crt -addext keyUsage=critical,keyCertSign -subj "/CN=rootca" && \
-    cat ca.key ca.crt > /home/steam/.mitmproxy/mitmproxy-ca.pem && \
-    chown -R steam:steam /home/steam/.mitmproxy && \
-    rm ca.key && \
-    mv ca.crt /usr/local/share/ca-certificates/mitmproxy.crt && \
-    update-ca-certificates
-
 # mods
 RUN chmod +x /home/steam/server/mods/*.sh /home/steam/server/mods/wine-run.py && \
     ln -sf /home/steam/server/mods/update.sh /usr/local/bin/mods-update && \
