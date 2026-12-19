@@ -47,12 +47,26 @@ if isTrue "${COMMUNITY}" && isTrue "${AUTO_PAUSE_ENABLED}" && PlayerLogging_isEn
         fi
     fi
 
-    if [ -s "${CA_DIR}/mitmproxy-ca.pem" ] && [ ! -s "${CA_DIR}/ca.crt" ]; then
-        openssl x509 -in "${CA_DIR}/mitmproxy-ca.pem" -out "${CA_DIR}/ca.crt"
-        chown steam:steam "${CA_DIR}/ca.crt"
-        chmod 600 "${CA_DIR}/ca.crt"
+    if ! CA_CERT="$(
+        if [ "$(id -u)" -eq 0 ]; then
+            setpriv --reuid=steam --regid=steam --init-groups -- \
+                openssl x509 -in "${CA_DIR}/mitmproxy-ca.pem" -outform PEM
+        else
+            openssl x509 -in "${CA_DIR}/mitmproxy-ca.pem" -outform PEM
+        fi
+    )"; then
+        LogError "Failed to read community proxy CA certificate"
+        exit 1
     fi
-    install -m 644 -o root -g root "${CA_DIR}/ca.crt" /usr/local/share/ca-certificates/palworld-local.crt
+    CA_CERT_TMP="$(mktemp /usr/local/share/ca-certificates/.palworld-local.XXXXXX)" ||
+        { LogError "Failed to stage community proxy CA certificate"; exit 1; }
+    if ! printf '%s\n' "${CA_CERT}" > "${CA_CERT_TMP}" ||
+        ! install -m 644 -o root -g root "${CA_CERT_TMP}" /usr/local/share/ca-certificates/palworld-local.crt; then
+        rm -f "${CA_CERT_TMP}"
+        LogError "Failed to install community proxy CA certificate"
+        exit 1
+    fi
+    rm -f "${CA_CERT_TMP}"
     update-ca-certificates
 
     LogInfo "Launch proxy."
