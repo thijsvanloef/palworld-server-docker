@@ -8,7 +8,13 @@ if isTrue "${COMMUNITY}" && isTrue "${AUTO_PAUSE_ENABLED}" && PlayerLogging_isEn
 
     CA_DIR="${DATA_DIR:-/palworld}/.mitmproxy"
     if [ ! -s "${CA_DIR}/mitmproxy-ca.pem" ]; then
-        install -d -m 700 -o steam -g steam "${CA_DIR}"
+        if [ "$(id -u)" -eq 0 ]; then
+            setpriv --reuid=steam --regid=steam --init-groups -- install -d -m 700 "${CA_DIR}" ||
+                { LogError "Failed to create community proxy CA directory"; exit 1; }
+        else
+            install -d -m 700 "${CA_DIR}" ||
+                { LogError "Failed to create community proxy CA directory"; exit 1; }
+        fi
         if [ "$(id -u)" -eq 0 ]; then
             setpriv --reuid=steam --regid=steam --init-groups -- sh -c '
                 umask 077
