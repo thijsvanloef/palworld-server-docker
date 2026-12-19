@@ -38,8 +38,13 @@ if isTrue "${COMMUNITY}" && isTrue "${AUTO_PAUSE_ENABLED}" && PlayerLogging_isEn
                 rm -f "${CA_DIR}/ca.key"
             )
         fi
-        chown steam:steam "${CA_DIR}"/*
-        chmod 600 "${CA_DIR}"/*
+        if [ "$(id -u)" -eq 0 ]; then
+            setpriv --reuid=steam --regid=steam --init-groups -- chmod 600 "${CA_DIR}/mitmproxy-ca.pem" "${CA_DIR}/ca.crt" ||
+                { LogError "Failed to secure community proxy CA files"; exit 1; }
+        else
+            chmod 600 "${CA_DIR}/mitmproxy-ca.pem" "${CA_DIR}/ca.crt" ||
+                { LogError "Failed to secure community proxy CA files"; exit 1; }
+        fi
     fi
 
     if [ -s "${CA_DIR}/mitmproxy-ca.pem" ] && [ ! -s "${CA_DIR}/ca.crt" ]; then
