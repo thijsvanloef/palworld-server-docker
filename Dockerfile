@@ -236,7 +236,7 @@ ENV HOME=/home/steam \
     MOD_URL_UE4SS= \
     MOD_ID_PALSCHEMA="3625280368" \
     MOD_USE_PALDEFENDER=false \
-    MOD_URL_PALDEFENDER="https://github.com/Ultimeit/PalDefender/releases/latest/download/PalDefender.zip" \
+    MOD_URL_PALDEFENDER= \
     MOD_DEBUG=false \
     LOG_FILTER_ENABLED=true \
     LOG_LEVEL=INFO \
@@ -266,16 +266,6 @@ RUN chmod +x /home/steam/server/*.sh && \
 RUN chmod +x /home/steam/server/autopause/*.sh && \
     ln -sf /home/steam/server/autopause/autopause.sh /usr/local/bin/autopause && \
     ln -sf /home/steam/server/autopause/knockd-ctl.sh /usr/local/sbin/knockd-ctl
-
-# AUTO_PAUSE with Community
-RUN mkdir -p /home/steam/.mitmproxy && \
-    openssl genrsa -out ca.key 2048 && \
-    openssl req -x509 -new -nodes -key ca.key -sha256 -days 3650 -out ca.crt -addext keyUsage=critical,keyCertSign -subj "/CN=rootca" && \
-    cat ca.key ca.crt > /home/steam/.mitmproxy/mitmproxy-ca.pem && \
-    chown -R steam:steam /home/steam/.mitmproxy && \
-    rm ca.key && \
-    mv ca.crt /usr/local/share/ca-certificates/mitmproxy.crt && \
-    update-ca-certificates
 
 # mods
 RUN chmod +x /home/steam/server/mods/*.sh /home/steam/server/mods/wine-run.py && \

@@ -11,7 +11,7 @@ MOD_ENABLED="${MOD_ENABLED:-true}"
 MOD_URL_UE4SS="${MOD_URL_UE4SS:-}"
 MOD_ID_PALSCHEMA="${MOD_ID_PALSCHEMA:-3625280368}"
 MOD_USE_PALDEFENDER="${MOD_USE_PALDEFENDER:-false}"
-MOD_URL_PALDEFENDER="${MOD_URL_PALDEFENDER:-https://github.com/Ultimeit/PalDefender/releases/latest/download/PalDefender.zip}"
+MOD_URL_PALDEFENDER="${MOD_URL_PALDEFENDER:-}"
 
 #-------------------------------------------------
 # Mods internal vars
@@ -193,6 +193,7 @@ PalDefender_update() {
     local tmp_file="${zip_file}.tmp"
     local target_dir="$1"
     local should_extract=false
+    local mod_url_paldefender="${MOD_URL_PALDEFENDER:-}"
 
     if ! isTrue "${MOD_USE_PALDEFENDER}"; then
         if [ -f "${target_dir}/PalDefender.dll" ] || [ -f "${target_dir}/d3d9.dll" ]; then
@@ -205,9 +206,17 @@ PalDefender_update() {
     mkdir -p "$(dirname "${zip_file}")"
     mkdir -p "$(dirname "${target_dir}")"
 
+    if [ -z "${mod_url_paldefender}" ]; then
+        mod_url_paldefender="$(GitHub_getLatestPackage "Ultimeit/PalDefender" "PalDefender_Windows.zip")"
+        if [ -z "${mod_url_paldefender}" ]; then
+            LogWarn "PalDefender URL is not specified."
+            return 0
+        fi
+    fi
+
     if [ -f "${zip_file}" ]; then
-        if ! curl -sSfL -o "${tmp_file}" -z "${zip_file}" "${MOD_URL_PALDEFENDER}"; then
-            LogWarn "Failed to download PalDefender package from ${MOD_URL_PALDEFENDER}."
+        if ! curl -sSfL -o "${tmp_file}" -z "${zip_file}" "${mod_url_paldefender}"; then
+            LogWarn "Failed to download PalDefender package from ${mod_url_paldefender}."
             return 0
         fi
         if [ -s "${tmp_file}" ]; then
@@ -221,8 +230,8 @@ PalDefender_update() {
             fi
         fi
     else
-        if ! curl -sSfL -o "${zip_file}" "${MOD_URL_PALDEFENDER}"; then
-            LogWarn "Failed to download PalDefender package from ${MOD_URL_PALDEFENDER}."
+        if ! curl -sSfL -o "${zip_file}" "${mod_url_paldefender}"; then
+            LogWarn "Failed to download PalDefender package from ${mod_url_paldefender}."
             return 0
         fi
         should_extract=true
@@ -259,6 +268,17 @@ UE4SS_zipMtime() {
     fi
 }
 
+# Get latest package url from api.github.com/repos/{project}/releases/latest.
+GitHub_getLatestPackage() {
+    local project="$1"
+    local asset_name="$2"
+    local release_json
+    if ! release_json="$(curl -sSfL "https://api.github.com/repos/${project}/releases/latest")"; then
+        return 1
+    fi
+    jq -er "[.assets[]? | select(.name | test(\"${asset_name}\")) | .browser_download_url | select(type == \"string\" and length > 0)] | first" <<< "${release_json}"
+}
+
 # Update the cached UE4SS package and extract it into the staging directory.
 UE4SS_sync() {
     local zip_file="/palworld/Mods/.cache/UE4SS-Palworld.zip"
@@ -276,14 +296,7 @@ UE4SS_sync() {
     fi
 
     if [ -z "${mod_url_ue4ss}" ]; then
-        local release_json
-        if ! release_json="$(curl -sSfL https://api.github.com/repos/Okaetsu/RE-UE4SS/releases/latest)"; then
-            LogWarn "Failed to resolve the latest UE4SS Palworld release from GitHub."
-            url_resolution_failed=true
-        elif ! mod_url_ue4ss="$(jq -er '[.assets[]? | select(.name == "UE4SS-Palworld.zip") | .browser_download_url | select(type == "string" and length > 0)] | first' <<< "${release_json}")"; then
-            LogWarn "The latest UE4SS Palworld release does not provide a valid UE4SS-Palworld.zip download URL."
-            url_resolution_failed=true
-        fi
+        mod_url_ue4ss="$(GitHub_getLatestPackage "Okaetsu/RE-UE4SS" "UE4SS-Palworld.zip")" || url_resolution_failed=true
     fi
 
     mkdir -p "$(dirname "${zip_file}")"
