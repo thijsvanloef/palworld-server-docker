@@ -32,7 +32,7 @@ APComm_API() {
     local -r agent="X-UnrealEngine-Agent"
     local raw response meta exit_code http_code error_message
 
-    raw=$(curl -s --fail --max-time 10 --retry 2 --retry-delay 3 -L -X POST "${url}" -A "${agent}" --json "${data}" --write-out "\n${APComm_curl_meta_sep}\n%{exitcode}\n%{response_code}\n%{errormsg}")
+    raw=$(curl --noproxy '*' -s --fail --max-time 10 --retry 2 --retry-delay 3 -L -X POST "${url}" -A "${agent}" --json "${data}" --write-out "\n${APComm_curl_meta_sep}\n%{exitcode}\n%{response_code}\n%{errormsg}")
     meta="${raw##*$'\n'"${APComm_curl_meta_sep}"$'\n'}"
     response="${raw%$'\n'"${APComm_curl_meta_sep}"$'\n'*}"
 

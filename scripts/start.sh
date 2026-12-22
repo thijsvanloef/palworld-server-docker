@@ -336,6 +336,10 @@ default:
 EOL
 
 CHILD_PIDS=()
+
+# shellcheck source=scripts/autopause/community/start.sh
+source "/home/steam/server/autopause/community/start.sh"
+
 if PlayerLogging_isEnabled; then
     if [ "$(id -u)" -eq 0 ]; then
         setpriv --reuid=steam --regid=steam --init-groups "${FORCE_CAPS[@]}" /home/steam/server/player_logging.sh &
@@ -361,6 +365,8 @@ echo "${STARTCOMMAND[*]}"
 "${STARTCOMMAND[@]}"
 
 LogAction "Ending Server"
+
+APComm_stopProxy
 
 if [ -n "$CRON_PID" ]; then
     LogInfo "Stopping cronjobs"
