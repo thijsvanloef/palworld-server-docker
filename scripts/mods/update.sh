@@ -8,10 +8,10 @@ source "/home/steam/server/mods/mod_state.sh"
 # Mods env vars
 #-------------------------------------------------
 MOD_ENABLED="${MOD_ENABLED:-true}"
-MOD_URL_UE4SS="${MOD_URL_UE4SS:-https://github.com/Okaetsu/RE-UE4SS/releases/download/2281fa31/UE4SS-Palworld-g2281fa31.zip}"
+MOD_URL_UE4SS="${MOD_URL_UE4SS:-}"
 MOD_ID_PALSCHEMA="${MOD_ID_PALSCHEMA:-3625280368}"
 MOD_USE_PALDEFENDER="${MOD_USE_PALDEFENDER:-false}"
-MOD_URL_PALDEFENDER="${MOD_URL_PALDEFENDER:-https://github.com/Ultimeit/PalDefender/releases/latest/download/PalDefender.zip}"
+MOD_URL_PALDEFENDER="${MOD_URL_PALDEFENDER:-}"
 
 #-------------------------------------------------
 # Mods internal vars
@@ -193,6 +193,7 @@ PalDefender_update() {
     local tmp_file="${zip_file}.tmp"
     local target_dir="$1"
     local should_extract=false
+    local mod_url_paldefender="${MOD_URL_PALDEFENDER:-}"
 
     if ! isTrue "${MOD_USE_PALDEFENDER}"; then
         if [ -f "${target_dir}/PalDefender.dll" ] || [ -f "${target_dir}/d3d9.dll" ]; then
@@ -205,9 +206,17 @@ PalDefender_update() {
     mkdir -p "$(dirname "${zip_file}")"
     mkdir -p "$(dirname "${target_dir}")"
 
+    if [ -z "${mod_url_paldefender}" ]; then
+        mod_url_paldefender="$(GitHub_getLatestPackage "Ultimeit/PalDefender" "PalDefender_Windows.zip")"
+        if [ -z "${mod_url_paldefender}" ]; then
+            LogWarn "PalDefender URL is not specified."
+            return 0
+        fi
+    fi
+
     if [ -f "${zip_file}" ]; then
-        if ! curl -sSfL -o "${tmp_file}" -z "${zip_file}" "${MOD_URL_PALDEFENDER}"; then
-            LogWarn "Failed to download PalDefender package from ${MOD_URL_PALDEFENDER}."
+        if ! curl -sSfL -o "${tmp_file}" -z "${zip_file}" "${mod_url_paldefender}"; then
+            LogWarn "Failed to download PalDefender package from ${mod_url_paldefender}."
             return 0
         fi
         if [ -s "${tmp_file}" ]; then
@@ -221,8 +230,8 @@ PalDefender_update() {
             fi
         fi
     else
-        if ! curl -sSfL -o "${zip_file}" "${MOD_URL_PALDEFENDER}"; then
-            LogWarn "Failed to download PalDefender package from ${MOD_URL_PALDEFENDER}."
+        if ! curl -sSfL -o "${zip_file}" "${mod_url_paldefender}"; then
+            LogWarn "Failed to download PalDefender package from ${mod_url_paldefender}."
             return 0
         fi
         should_extract=true
@@ -259,12 +268,25 @@ UE4SS_zipMtime() {
     fi
 }
 
+# Get latest package url from api.github.com/repos/{project}/releases/latest.
+GitHub_getLatestPackage() {
+    local project="$1"
+    local asset_name="$2"
+    local release_json
+    if ! release_json="$(curl -sSfL "https://api.github.com/repos/${project}/releases/latest")"; then
+        return 1
+    fi
+    jq -er "[.assets[]? | select(.name | test(\"${asset_name}\")) | .browser_download_url | select(type == \"string\" and length > 0)] | first" <<< "${release_json}"
+}
+
 # Update the cached UE4SS package and extract it into the staging directory.
 UE4SS_sync() {
     local zip_file="/palworld/Mods/.cache/UE4SS-Palworld.zip"
     local tmp_file="${zip_file}.tmp"
     local target_dir="$1"
     local should_extract=false
+    local mod_url_ue4ss="${MOD_URL_UE4SS:-}"
+    local url_resolution_failed=false
 
     if ! isTrue "${download_ue4ss}"; then
         if [ -d "${target_dir}" ]; then
@@ -273,11 +295,25 @@ UE4SS_sync() {
         return 0
     fi
 
+    if [ -z "${mod_url_ue4ss}" ]; then
+        mod_url_ue4ss="$(GitHub_getLatestPackage "Okaetsu/RE-UE4SS" "UE4SS-Palworld.zip")" || url_resolution_failed=true
+    fi
+
     mkdir -p "$(dirname "${zip_file}")"
     mkdir -p "$(dirname "${target_dir}")"
 
-    if [ -f "${zip_file}" ]; then
-        if curl -sSfL -z "${zip_file}" -o "${tmp_file}" "${MOD_URL_UE4SS}"; then
+    if [ "${url_resolution_failed}" = true ]; then
+        if [ -f "${zip_file}" ]; then
+            LogWarn "Using cached UE4SS Palworld package because the latest release URL could not be resolved."
+            if [ ! -d "${target_dir}" ]; then
+                should_extract=true
+            fi
+        else
+            LogError "Could not resolve the latest UE4SS Palworld package URL, and no local cache is available."
+            return 1
+        fi
+    elif [ -f "${zip_file}" ]; then
+        if curl -sSfL -z "${zip_file}" -o "${tmp_file}" "${mod_url_ue4ss}"; then
             if [ -s "${tmp_file}" ]; then
                 mv -f "${tmp_file}" "${zip_file}"
                 should_extract=true
@@ -289,15 +325,15 @@ UE4SS_sync() {
                 fi
             fi
         else
-            LogWarn "Failed to check UE4SS Palworld updates from ${MOD_URL_UE4SS}. Using local cache if available."
+            LogWarn "Failed to check UE4SS Palworld updates from ${mod_url_ue4ss}. Using local cache if available."
             rm -f "${tmp_file}"
             if [ ! -d "${target_dir}" ]; then
                 should_extract=true
             fi
         fi
     else
-        if ! curl -sSfL -o "${zip_file}" "${MOD_URL_UE4SS}"; then
-            LogError "Failed to download UE4SS Palworld package from ${MOD_URL_UE4SS}."
+        if ! curl -sSfL -o "${zip_file}" "${mod_url_ue4ss}"; then
+            LogError "Failed to download UE4SS Palworld package from ${mod_url_ue4ss}."
             return 1
         fi
         LogInfo "Downloaded latest UE4SS Palworld package."
@@ -666,22 +702,33 @@ ModLock_release() {
 # Validate and normalize a raw Workshop ID before adding it to the named array.
 Workshop_appendId() {
     local target_array_name="$1"
-    local ignored_id="$2"
     local raw_id
-    raw_id="$(_trim "${3:-}")"
+    raw_id="$(_trim "${2:-}")"
     [ -z "${raw_id}" ] && return 0
-
-    if [ "${raw_id}" = "${ignored_id}" ]; then
-        download_ue4ss=true
-        LogWarn "UE4SS workshop mod ID ${ignored_id} is not supported. It has been ignored."
-        return 0
-    fi
 
     if [[ "${raw_id}" =~ ^[0-9]+$ ]]; then
         ModTrack_addUnique "${target_array_name}" "${raw_id}"
     else
         LogWarn "Invalid workshop mod ID: ${raw_id}"
     fi
+}
+
+# Remove a Workshop ID from the named array.
+Workshop_removeId() {
+    local target_array_name="$1"
+    local raw_id
+    raw_id="$(_trim "${2:-}")"
+    [ -z "${raw_id}" ] && return 1
+
+    local -n target_array="${target_array_name}"
+    local -i i result=1
+    for i in "${!target_array[@]}"; do
+        if [ "${target_array[i]}" = "${raw_id}" ]; then
+            unset 'target_array[i]'
+            result=0
+        fi
+    done
+    return ${result}
 }
 
 # Read and return unique workshop mod IDs from environment variables and a file.
@@ -702,18 +749,23 @@ Workshop_readIds() {
     if [ -n "${MOD_IDS:-}" ]; then
         IFS=',' read -r -a raw_ids <<< "${MOD_IDS}"
         for line in "${raw_ids[@]}"; do
-            Workshop_appendId ids "${ignore_ue4ss_id}" "${line}"
+            Workshop_appendId ids "${line}"
         done
     fi
 
     # Process workshop_mods_file, if it exists.
     if [ -f "${workshop_mods_file}" ]; then
         while IFS= read -r line || [ -n "${line:-}" ]; do
-            Workshop_appendId ids "${ignore_ue4ss_id}" "${line%%#*}"
+            Workshop_appendId ids "${line%%#*}"
         done < "${workshop_mods_file}"
     fi
 
-    printf '%s\n' "${ids[@]}"
+    if Workshop_removeId ids "${ignore_ue4ss_id}"; then
+        download_ue4ss=true
+        LogWarn "UE4SS workshop mod ID ${ignore_ue4ss_id} is not supported. It has been ignored."
+    fi
+
+    WORKSHOP_IDS=("${ids[@]}")
 }
 
 # Locate a downloaded Workshop mod across supported Steam library paths.
@@ -959,7 +1011,7 @@ Mod_deploy() {
     local info_json
 
     mkdir -p "${dest_dir}"
-    cp "-aur${v}" "${source_dir}/." "${dest_dir}/"
+    cp "-au${v}" "${source_dir}/." "${dest_dir}/"
     info_json="${dest_dir}/Info.json"
     if [ -f "${info_json}" ] && jq -e '.InstallRule' "${info_json}" >/dev/null 2>&1; then
         Mod_deployViaRules "${dest_dir}" "${pkg_name}" "${owner_key}"
@@ -1132,7 +1184,7 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     fi
 
     # Load workshop mod IDs
-    mapfile -t WORKSHOP_IDS < <(Workshop_readIds || true)
+    Workshop_readIds
 
     # SteamCMD/curl compare manifests internally, so syncing is always safe and cheap when nothing changed.
     # Both "check" and the full update share this same sync step before diverging below.

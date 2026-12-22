@@ -19,7 +19,7 @@ CONTAINER_ID=$(docker ps --filter name="${CONTAINER_NAME}" --format '{{.ID}}')
 echo "########## STOPPING CONTAINER ${CONTAINER_NAME} NOW ##########"
 docker stop "${CONTAINER_ID}"
 
-cp -r ./"${MIGRATION_SERVER_NAME}" ./palworld/Pal/Saved/SaveGames/0/"${MIGRATION_SERVER_NAME}"/
+cp -R ./"${MIGRATION_SERVER_NAME}" ./palworld/Pal/Saved/SaveGames/0/"${MIGRATION_SERVER_NAME}"/
 
 # A WorldOption.sav carried over from a save that was ever played on Windows takes
 # priority over PalWorldSettings.ini and silently blocks the new server's settings
