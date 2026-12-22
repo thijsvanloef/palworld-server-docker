@@ -379,7 +379,7 @@ DiscordMessage() {
 # Returns 0 and prints the password if one is set
 # Returns 1 if the file is unreadable or holds no AdminPassword
 get_admin_password_from_settings() {
-    local -r config_file="${1:-/palworld/Pal/Saved/Config/LinuxServer/PalWorldSettings.ini}"
+    local -r config_file="${1:-$(PalworldSettingsFilePath)}"
     local -r pattern='AdminPassword[[:space:]]*=[[:space:]]*"([^"]*)"'
     local line password=""
 
