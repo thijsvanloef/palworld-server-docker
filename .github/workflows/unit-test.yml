@@ -329,7 +329,7 @@ jobs:
                 exit 5
             fi
             docker exec palworld-server rest-cli save
-            sec=3
+            sec=5
             sleep ${sec}s
             sec=$((sec + 1))
             logs=$(docker logs --since "${sec}s" palworld-server 2>&1)
