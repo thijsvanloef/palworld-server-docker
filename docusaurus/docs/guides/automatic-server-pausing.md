@@ -211,8 +211,14 @@ Ensure `AUTO_PAUSE_KNOCKD_IF` includes the correct network interfaces and enable
 ### With Community Server
 
 If the environment variable `COMMUNITY` is true, a proxy server is started within the container
-to maintain registration on the community server list.
+to maintain registration on the community server list. When the container starts as root,
+the proxy runs as the `steam` user; otherwise it runs as the configured container user.
+The proxy stops when the server exits.
 
-The proxy server captures communication with `api.palworldgames.com`.
+The proxy server captures communication with `api.palworldgame.com`.
 
-The auto-pause service will replay captured data in the paused state.
+The auto-pause service sends captured data directly to the API while the server is paused,
+bypassing configured proxies for these requests.
+
+At startup, the proxy's public CA is installed as
+`/palworld/Pal/Content/Certificates/cacert.pem`, replacing any existing file at that path.

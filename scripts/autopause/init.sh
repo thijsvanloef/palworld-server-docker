@@ -31,7 +31,4 @@ if isTrue "${AUTO_PAUSE_ENABLED}"; then
             exit 1
         fi
     fi
-
-    # shellcheck source=scripts/autopause/community/init.sh
-    source "/home/steam/server/autopause/community/init.sh"
 fi
