@@ -16,7 +16,7 @@ if isTrue "${AUTO_PAUSE_ENABLED}"; then
             # OMV8? (https://github.com/thijsvanloef/palworld-server-docker/issues/911)
             FORCE_CAPS=("--inh-caps=+net_raw,+net_admin" "--ambient-caps=+net_raw,+net_admin")
             if ! setpriv --reuid=steam --regid=steam --init-groups "${FORCE_CAPS[@]}" -- /usr/local/sbin/knockd-ctl check; then
-                LogError "AUTO_PAUSE requires capabilities the NET_RAW and NET_ADMIN."
+                LogError "No configured AUTO_PAUSE packet monitor could be started. Check its configuration and capabilities (NET_RAW for knockd; NET_RAW and NET_ADMIN for NFLOG)."
                 LogError "See NOTE: https://palworld-server-docker.loef.dev/guides/automatic-server-pausing#network-interface-configuration"
                 exit 1
             else
@@ -26,7 +26,7 @@ if isTrue "${AUTO_PAUSE_ENABLED}"; then
         fi
     else
         if ! /usr/local/sbin/knockd-ctl check; then
-            LogError "AUTO_PAUSE requires capabilities the NET_RAW and NET_ADMIN."
+            LogError "No configured AUTO_PAUSE packet monitor could be started. Check its configuration and capabilities (NET_RAW for knockd; NET_RAW and NET_ADMIN for NFLOG)."
             LogError "See NOTE: https://palworld-server-docker.loef.dev/guides/automatic-server-pausing#network-interface-configuration"
             exit 1
         fi

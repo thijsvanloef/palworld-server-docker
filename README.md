@@ -670,7 +670,8 @@ This feature can be enabled by setting the environment variable `AUTO_PAUSE_ENAB
 | AUTO_PAUSE_TIMEOUT_EST | default 180 (seconds) describes the time between the last client disconnect and the pausing of the process (read as timeout established)                              | 180            | Integer        |
 | AUTO_PAUSE_LOG         | Enable auto-pause logging                                                                                                                                             | true           | true/false     |
 | AUTO_PAUSE_DEBUG       | Enable auto-pause debug logging                                                                                                                                       | false          | true/false     |
-| AUTO_PAUSE_KNOCKD_IF   | Network interfaces to listen for connection knocks. Use `auto` (default) for automatic detection of active interfaces, or specify interfaces explicitly.              | auto           | auto/"eth0 lo" |
+| AUTO_PAUSE_KNOCKD_IF   | Knockd interfaces: `any` listens on all interfaces.                                                                                                                   | any            | any/"eth0 lo"  |
+| AUTO_PAUSE_METHODS     | Packet monitor backends in priority order; invalid or empty values use the default.                                                                                   | knockd,nflog   | knockd nflog   |
 
 If you want timestamps in the container logs for auto-pause events, either run `docker logs -t palworld-server`
 or set `LOG_FORMAT_TYPE=plain` or `LOG_FORMAT_TYPE=colored`.
@@ -680,8 +681,8 @@ or set `LOG_FORMAT_TYPE=plain` or `LOG_FORMAT_TYPE=colored`.
 
 > [!NOTE]
 > When using **Podman**, you must add the `--cap-add=NET_RAW` option to the `run` or `create` command.
-> AUTO_PAUSE prefers an NFLOG packet monitor when available.
-> If NFLOG setup fails at startup, the system will automatically fall back to knockd.
+> AUTO_PAUSE tries the backends in `AUTO_PAUSE_METHODS` order at startup.
+> By default it tries knockd first, then NFLOG. If none can start, startup fails.
 > Add the following capability only when you want to use NFLOG monitoring:
 > `--cap-add=NET_ADMIN`
 > Alternatively, add the following `cap_add:` to your `compose.yaml`:
