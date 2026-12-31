@@ -143,6 +143,11 @@ fi
 killpid="$!"
 wait "$killpid"
 child_rc=$?
+if [ "$child_rc" -eq 143 ]; then
+    # The SIGTERM trap interrupts wait, which then returns 143 instead of the exit code of start.sh
+    wait "$killpid"
+    child_rc=$?
+fi
 
 mapfile -t backup_pids < <(pgrep backup)
 if [ "${#backup_pids[@]}" -ne 0 ]; then
