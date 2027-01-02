@@ -93,3 +93,9 @@ bUseFixedFrameRate=$USE_FIXED_FRAME_RATE
 FixedFrameRate=$FIXED_FRAME_RATE
 MinDesiredFrameRate=$MIN_DESIRED_FRAME_RATE
 NetClientTicksPerSecond=$NET_CLIENT_TICKS_PER_SECOND
+
+; SentrySettings
+; Information: https://docs.sentry.io/platforms/unreal/configuration/options/
+; Header code: https://github.com/getsentry/sentry-unreal/blob/main/plugin-dev/Source/Sentry/Public/SentrySettings.h
+[/Script/Sentry.SentrySettings]
+Debug=$SENTRY_DEBUG_ENABLED

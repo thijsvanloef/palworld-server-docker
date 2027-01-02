@@ -49,6 +49,7 @@ For example:
 | FIXED_FRAME_RATE              | Fixed frame rate                                                                                                | 120.000000    | Float              |
 | MIN_DESIRED_FRAME_RATE        | Specifies a minimum acceptable frame rate, ensuring the game runs smoothly at least at this frame rate.         | 60.000000     | Float              |
 | NET_CLIENT_TICKS_PER_SECOND   | Increases the update frequency for clients, enhancing responsiveness and reducing lag.                          | 120           | Integer            |
+| SENTRY_DEBUG_ENABLED          | Enables Sentry SDK debug logging for troubleshooting, written to Debug in [/Script/Sentry.SentrySettings].      | false         | Boolean            |
 
 :::tip
 While setting the server tickrate above to 120 fps will make some gameplay aspect smoother,
